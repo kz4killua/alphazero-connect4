@@ -8,7 +8,7 @@ def monte_carlo_tree_search(
     board: Connect4, n: int = 100
 ) -> Generator[Connect4, tuple[list[float], float], list[float]]:
     """Returns a probability distribution (π) over moves."""
-    root = Node(board, 1.0)
+    root = Node(1.0, board=board)
 
     for _ in range(n):
         node = _select(root)
@@ -37,15 +37,50 @@ def monte_carlo_tree_search(
 
 
 class Node:
-    """A Monte-Carlo Tree Search node"""
+    """A Monte-Carlo Tree Search node.
 
-    def __init__(self, board: Connect4, prior: float, parent=None):
-        self.board = board
+    Attributes:
+        - parent: Parent node, or None for the root node.
+        - children: Child nodes, keyed by the column played to reach them.
+        - a: Action (column played) from parent that led to this node, or None for the root node.
+        - p: Prior probability of choosing `a` from the parent node.
+        - n: Number of visits to this node.
+        - w: Total value of all visits, from the perspective of the player to move at this node.
+    """
+
+    def __init__(
+        self,
+        p: float,
+        *,
+        parent: Node | None = None,
+        a: int | None = None,
+        board: Connect4 | None = None,
+    ):
+        if board is None and (parent is None or a is None):
+            raise ValueError("Either provide a board, or a parent node + an action.")
+
         self.parent = parent
         self.children: dict[int, Node] = {}
-        self.prior = prior
+
+        self.a = a
+        self.p = p
         self.n = 0
         self.w = 0.0
+
+        self._board: None | Connect4 = board
+
+    @property
+    def board(self) -> Connect4:
+        """Lazily construct and return Connect4 boards."""
+        if self._board is not None:
+            return self._board
+
+        assert (self.parent is not None) and (self.a is not None)
+
+        self._board = self.parent.board.copy()
+        self._board.play(self.a)
+
+        return self._board
 
     @property
     def is_terminal(self):
@@ -66,7 +101,7 @@ def _select(node: Node, c: float = math.sqrt(2)) -> Node:
         else:
             exploit_term = 0
 
-        explore_term = c * child.prior * math.sqrt(total_child_visits) / (1 + child.n)
+        explore_term = c * child.p * math.sqrt(total_child_visits) / (1 + child.n)
 
         scores[child] = exploit_term + explore_term
 
@@ -76,9 +111,7 @@ def _select(node: Node, c: float = math.sqrt(2)) -> Node:
 def _expand(node: Node, p: list[float]) -> None:
     """Add child nodes to the given node."""
     for col in node.board.get_legal_moves():
-        board = node.board.copy()
-        board.play(col)
-        node.children[col] = Node(board, p[col], parent=node)
+        node.children[col] = Node(p[col], parent=node, a=col)
 
 
 def _backpropagate(node: Node, v: float) -> None:
