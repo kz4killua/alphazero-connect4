@@ -1,16 +1,13 @@
 import math
-
-import torch
+from collections.abc import Generator
 
 from connect4 import COLS, Connect4, Connect4Result
-from net import Net
 
 
-@torch.no_grad
-def monte_carlo_tree_search(board: Connect4, model: Net, n: int = 100) -> list[float]:
+def monte_carlo_tree_search(
+    board: Connect4, n: int = 100
+) -> Generator[Connect4, tuple[list[float], float], list[float]]:
     """Returns a probability distribution (π) over moves."""
-    model.eval()
-
     root = Node(board, 1.0)
 
     for _ in range(n):
@@ -23,7 +20,7 @@ def monte_carlo_tree_search(board: Connect4, model: Net, n: int = 100) -> list[f
             else:
                 v = 1.0 if node.board.winner == node.board.turn else -1.0
         else:
-            p, v = _evaluate(node.board, model)
+            p, v = yield node.board
             _expand(node, p)
 
         _backpropagate(node, v)
@@ -91,19 +88,3 @@ def _backpropagate(node: Node, v: float) -> None:
 
     if node.parent:
         _backpropagate(node.parent, -v)
-
-
-def _evaluate(board: Connect4, model: Net) -> tuple[list[float], float]:
-    """Obtain p and v from the policy-value network."""
-    x = model.encode(board).unsqueeze(0)
-    p, v = model(x)
-    p = p.flatten()
-
-    # Mask out illegal moves, then convert logits to probabilities
-    legal_moves = board.get_legal_moves()
-    mask = torch.ones(COLS, dtype=torch.bool, device=p.device)
-    mask[legal_moves] = False
-    p = p.masked_fill(mask, -torch.inf)
-    p = torch.softmax(p, dim=0)
-
-    return p.tolist(), v.item()

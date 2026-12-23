@@ -1,11 +1,12 @@
 import random
 from collections import deque
+from collections.abc import Generator
 
 import torch
 import torch.nn.functional as F
 from torch.optim import AdamW, Optimizer
 
-from connect4 import Connect4
+from connect4 import COLS, Connect4
 from net import Net
 from search import monte_carlo_tree_search
 
@@ -13,7 +14,7 @@ from search import monte_carlo_tree_search
 def train(
     num_rounds: int,
     num_games_per_round: int = 100,
-    buffer_size: int = 42 * 100 * 3,
+    buffer_size: int = 42 * 100 * 10,
     num_batches_per_round: int = 64,
     batch_size: int = 64,
     lr: float = 1e-3,
@@ -29,22 +30,66 @@ def train(
     buffer = deque(maxlen=buffer_size)
 
     for _ in range(1, num_rounds + 1):
-        for _ in range(num_games_per_round):
-            buffer.extend(generate_self_play_game(model))
+        for history in generate_self_play_games(model, num_games_per_round):
+            buffer.extend(history)
 
         train_model(model, optimizer, buffer, num_batches_per_round, batch_size)
 
     return model
 
 
-def generate_self_play_game(model: Net) -> list[tuple]:
+@torch.no_grad()
+def generate_self_play_games(model: Net, n: int) -> list[list[tuple]]:
+    """Returns a list of all (s, π, z) from `n` self-play games."""
+    model.eval()
+
+    pending = {}
+    for id in range(n):
+        g = generate_self_play_game()
+        b = next(g)
+        pending[id] = (g, b)
+
+    results = {}
+    while pending:
+        xs = torch.stack([model.encode(b) for (_, b) in pending.values()], dim=0)
+        ps, vs = model(xs)
+
+        for i, id in enumerate(list(pending.keys())):
+            g, b = pending[id]
+
+            p = ps[i]
+            v = vs[i]
+
+            # Mask out illegal moves, then apply softmax
+            legal_moves = list(b.get_legal_moves())
+            mask = torch.ones(COLS, dtype=torch.bool, device=p.device)
+            mask[legal_moves] = False
+            p = p.masked_fill(mask, -torch.inf)
+            p = torch.softmax(p, dim=0)
+
+            p = p.tolist()
+            v = v.item()
+
+            # Send results to the generator
+            try:
+                pending[id] = (g, g.send((p, v)))
+            except StopIteration as e:
+                results[id] = e.value
+                del pending[id]
+
+    return list(results.values())
+
+
+def generate_self_play_game() -> Generator[
+    Connect4, tuple[list[float], float], list[tuple]
+]:
     """Returns a list of all (s, π, z) from a single self-play game."""
     board = Connect4()
 
     history = []
     while board.result is None:
         s = board.copy()
-        π = monte_carlo_tree_search(board, model)
+        π = yield from monte_carlo_tree_search(board)
         board.play(random.choices(range(len(π)), weights=π)[0])
         history.append((s, π))
 
