@@ -51,24 +51,29 @@ def generate_self_play_games(model: Net, n: int) -> list[list[tuple]]:
 
     results = {}
     while pending:
-        xs = model.encode([b for (_, b) in pending.values()])
-        ps, vs = model(xs)
+        boards = [b for (_, b) in pending.values()]
+
+        ps, vs = model(model.encode(boards))
+
+        legal_moves_mask = [[False] * COLS for _ in boards]
+        for i, b in enumerate(boards):
+            for c in b.get_legal_moves():
+                legal_moves_mask[i][c] = True
+
+        legal_moves_mask = torch.tensor(
+            legal_moves_mask, dtype=torch.bool, device=ps.device
+        )
+
+        ps = torch.softmax(
+            ps.masked_fill(~legal_moves_mask, -torch.inf), dim=1
+        ).tolist()
+        vs = vs.flatten().tolist()
 
         for i, id in enumerate(list(pending.keys())):
-            g, b = pending[id]
+            g, _ = pending[id]
 
             p = ps[i]
             v = vs[i]
-
-            # Mask out illegal moves, then apply softmax
-            legal_moves = list(b.get_legal_moves())
-            mask = torch.ones(COLS, dtype=torch.bool, device=p.device)
-            mask[legal_moves] = False
-            p = p.masked_fill(mask, -torch.inf)
-            p = torch.softmax(p, dim=0)
-
-            p = p.tolist()
-            v = v.item()
 
             # Send results to the generator
             try:
