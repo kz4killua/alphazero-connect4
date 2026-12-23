@@ -82,30 +82,31 @@ class Node:
 
         return self._board
 
-    @property
-    def is_terminal(self):
-        return self.board.result is not None
-
 
 def _select(node: Node, c: float = math.sqrt(2)) -> Node:
     """Traverse the tree using PUCT until we reach a terminal or unexpanded node."""
-    if node.is_terminal or not node.children:
+    if not node.children:
         return node
 
-    total_child_visits = sum(c.n for c in node.children.values())
+    sqrt_term = math.sqrt(sum(child.n for child in node.children.values()))
 
-    scores = {}
+    best_child = None
+    best_score = -math.inf
     for child in node.children.values():
         if child.n != 0:
             exploit_term = -child.w / child.n
         else:
             exploit_term = 0
 
-        explore_term = c * child.p * math.sqrt(total_child_visits) / (1 + child.n)
+        explore_term = c * child.p * sqrt_term / (1 + child.n)
 
-        scores[child] = exploit_term + explore_term
+        score = exploit_term + explore_term
 
-    return _select(max(scores, key=lambda n: scores[n]))
+        if score > best_score:
+            best_child, best_score = child, score
+
+    assert best_child is not None
+    return _select(best_child, c)
 
 
 def _expand(node: Node, p: list[float]) -> None:
