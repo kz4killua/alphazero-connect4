@@ -32,7 +32,7 @@ def evaluate(model: Net):
         filtered_dataset.append((board, scores))
 
     # Compute policy
-    x = torch.stack([model.encode(board) for board, _ in filtered_dataset], dim=0)
+    x = model.encode([board for board, _ in filtered_dataset])
     p, _ = model(x)
 
     # Mask illegal moves before softmax

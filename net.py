@@ -1,7 +1,17 @@
+import numpy as np
 import torch
 from torch import Tensor, nn
 
 from connect4 import COLS, ROWS, Connect4
+
+# Maps each (row, col) of an encoded plane to its bitboard bit.
+ENCODER_BIT_INDEX = np.array(
+    [
+        [(ROWS + 1) * col + (ROWS - 1 - row) for col in range(COLS)]
+        for row in range(ROWS)
+    ],
+    dtype=np.uint64,
+)
 
 
 class Net(nn.Module):
@@ -25,28 +35,22 @@ class Net(nn.Module):
             nn.Tanh(),
         )
 
-    def encode(self, board: Connect4) -> Tensor:
+    def encode(self, boards: list[Connect4]) -> Tensor:
         """
-        Encode a Connect 4 board as a (2, ROWS, COLS) tensor.
+        Encode a list of Connect 4 boards as a
+        (B, 2, ROWS, COLS) tensor.
 
-        The tensor contains two planes, each a ROWS x COLS
-        occupancy grid:
+        The tensor contains two planes in each batch, each
+        plane being a ROWS x COLS occupancy grid:
            - Plane 0 represents the current player's pieces.
            - Plane 1 represents the other player's pieces.
         """
-        plane_0 = board.bb_0 if board.turn == 0 else board.bb_1
-        plane_1 = board.bb_1 if board.turn == 0 else board.bb_0
-
-        x = [[[0] * COLS for _ in range(ROWS)] for _ in range(2)]
-
-        for col in range(COLS):
-            for row in range(ROWS):
-                bit = 1 << ((ROWS + 1) * col + row)
-
-                x[0][ROWS - 1 - row][col] = bool(plane_0 & bit)
-                x[1][ROWS - 1 - row][col] = bool(plane_1 & bit)
-
-        return torch.tensor(x, dtype=torch.float32)
+        bitboards = np.array(
+            [(b.bb_0, b.bb_1) if b.turn == 0 else (b.bb_1, b.bb_0) for b in boards],
+            dtype=np.uint64,
+        )
+        x = (bitboards[:, :, None, None] >> ENCODER_BIT_INDEX) & 1
+        return torch.from_numpy(x.astype(np.float32))
 
     def forward(self, x: Tensor) -> tuple[Tensor, Tensor]:
         x = self.trunk(x)

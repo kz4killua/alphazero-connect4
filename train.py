@@ -51,7 +51,7 @@ def generate_self_play_games(model: Net, n: int) -> list[list[tuple]]:
 
     results = {}
     while pending:
-        xs = torch.stack([model.encode(b) for (_, b) in pending.values()], dim=0)
+        xs = model.encode([b for (_, b) in pending.values()])
         ps, vs = model(xs)
 
         for i, id in enumerate(list(pending.keys())):
@@ -110,16 +110,16 @@ def train_model(
 ):
     model.train()
 
-    xs = []
+    bs = []
     πs = []
     zs = []
 
-    for s, π, z in buffer:
-        xs.append(model.encode(s))
+    for b, π, z in buffer:
+        bs.append(b)
         πs.append(π)
         zs.append(z)
 
-    x = torch.stack(xs, dim=0)
+    x = model.encode(bs)
     π = torch.tensor(πs, dtype=torch.float32, device=x.device)
     z = torch.tensor(zs, dtype=torch.float32, device=x.device)
 

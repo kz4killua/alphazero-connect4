@@ -5,5 +5,6 @@ description = "An AlphaZero-style reinforcement learning agent for Connect 4"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "numpy>=2.5.5",
     "torch>=2.16.0",
 ]
