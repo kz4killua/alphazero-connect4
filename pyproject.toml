@@ -1,0 +1,9 @@
+[project]
+name = "alphazero-connect4"
+version = "0.1.0"
+description = "An AlphaZero-style reinforcement learning agent for Connect 4"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "torch>=2.16.0",
+]
