@@ -23,10 +23,10 @@ class Connect4:
         if self.result is not None:
             raise ValueError(f"Game has already ended: {self.result}")
 
-        if col not in self.get_legal_moves():
+        occupied = self.bb_0 | self.bb_1
+        if occupied & (1 << ((ROWS + 1) * col + ROWS - 1)):
             raise ValueError(f"Column {col} is not a legal move.")
 
-        occupied = self.bb_0 | self.bb_1
         bottom = 1 << ((ROWS + 1) * col)
         move = (occupied + bottom) & ~occupied
 
