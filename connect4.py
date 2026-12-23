@@ -1,0 +1,94 @@
+from enum import IntEnum
+
+ROWS = 6
+COLS = 7
+
+
+class Connect4Result(IntEnum):
+    DRAW = 0
+    P0_WIN = +1
+    P1_WIN = -1
+
+
+class Connect4:
+    def __init__(self, bb_0: int = 0, bb_1: int = 0):
+        self.bb_0 = bb_0
+        self.bb_1 = bb_1
+        self.result: None | Connect4Result = self._result()
+
+    def play(self, col: int):
+        if not (0 <= col < COLS):
+            raise ValueError(f"Column {col} is not valid.")
+
+        if self.result is not None:
+            raise ValueError(f"Game has already ended: {self.result}")
+
+        if col not in self.get_legal_moves():
+            raise ValueError(f"Column {col} is not a legal move.")
+
+        occupied = self.bb_0 | self.bb_1
+        bottom = 1 << ((ROWS + 1) * col)
+        move = (occupied + bottom) & ~occupied
+
+        if self.turn == 0:
+            self.bb_0 |= move
+        else:
+            self.bb_1 |= move
+
+        self.result = self._result()
+
+    def get_legal_moves(self):
+        """Return all column indices that represent legal moves."""
+        if self.result is not None:
+            return []
+
+        occupied = self.bb_0 | self.bb_1
+        return [
+            col
+            for col in range(COLS)
+            if not occupied & (1 << ((ROWS + 1) * col + ROWS - 1))
+        ]
+
+    @property
+    def turn(self):
+        return self.moves % 2
+
+    @property
+    def moves(self):
+        return (self.bb_0 | self.bb_1).bit_count()
+
+    @property
+    def winner(self) -> int | None:
+        if self.result == Connect4Result.P0_WIN:
+            return 0
+        if self.result == Connect4Result.P1_WIN:
+            return 1
+        return None
+
+    def copy(self) -> Connect4:
+        return Connect4(self.bb_0, self.bb_1)
+
+    def _result(self):
+        """Check for wins/draws following a legal move."""
+        if self.moves == 0:
+            return None
+
+        previous_turn = 1 - self.turn
+        if previous_turn == 0:
+            bb = self.bb_0
+        else:
+            bb = self.bb_1
+
+        for d in (1, 6, 7, 8):
+            m = bb & (bb >> d)
+
+            if m & (m >> (2 * d)):
+                if previous_turn == 0:
+                    return Connect4Result.P0_WIN
+                else:
+                    return Connect4Result.P1_WIN
+
+        if self.moves == (ROWS * COLS):
+            return Connect4Result.DRAW
+
+        return None
