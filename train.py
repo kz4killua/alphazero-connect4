@@ -14,24 +14,39 @@ from search import monte_carlo_tree_search
 
 def train(
     num_rounds: int,
+    *,
     num_games_per_round: int = 100,
+    num_simulations_per_move: int = 100,
+    hidden_dim: int = 32,
     buffer_size: int = 42 * 100 * 10,
     num_batches_per_round: int = 128,
     batch_size: int = 64,
-    lr: float = 1e-3,
+    learning_rate: float = 1e-3,
     weight_decay: float = 1e-4,
+    device: str = "auto",
+    seed: int = 42,
 ) -> Net:
     """Core training loop. Returns a trained policy-value network."""
-    model = Net()
+    random.seed(seed)
+    torch.manual_seed(seed)
+
+    device: torch.device = get_device() if device == "auto" else torch.device(device)
+
+    model = Net(hidden_dim=hidden_dim)
+    model = model.to(device)
+
     optimizer = AdamW(
         model.parameters(),
-        lr=lr,
+        lr=learning_rate,
         weight_decay=weight_decay,
     )
+
     buffer = deque(maxlen=buffer_size)
 
     for round in range(1, num_rounds + 1):
-        for history in generate_self_play_games(model, num_games_per_round):
+        for history in generate_self_play_games(
+            model, num_games_per_round, num_simulations_per_move
+        ):
             buffer.extend(history)
 
         train_model(model, optimizer, buffer, num_batches_per_round, batch_size)
@@ -43,13 +58,15 @@ def train(
 
 
 @torch.no_grad()
-def generate_self_play_games(model: Net, n: int) -> list[list[tuple]]:
-    """Returns a list of all (s, π, z) from `n` self-play games."""
+def generate_self_play_games(
+    model: Net, num_games_per_round: int, num_simulations_per_move
+) -> list[list[tuple]]:
+    """Returns a list of all (s, π, z) from self-play games."""
     model.eval()
 
     pending = {}
-    for id in range(n):
-        g = generate_self_play_game()
+    for id in range(num_games_per_round):
+        g = generate_self_play_game(num_simulations_per_move)
         b = next(g)
         pending[id] = (g, b)
 
@@ -89,16 +106,16 @@ def generate_self_play_games(model: Net, n: int) -> list[list[tuple]]:
     return list(results.values())
 
 
-def generate_self_play_game() -> Generator[
-    Connect4, tuple[list[float], float], list[tuple]
-]:
+def generate_self_play_game(
+    num_simulations_per_move: int,
+) -> Generator[Connect4, tuple[list[float], float], list[tuple]]:
     """Returns a list of all (s, π, z) from a single self-play game."""
     board = Connect4()
 
     history = []
     while board.result is None:
         s = board.copy()
-        π = yield from monte_carlo_tree_search(board)
+        π = yield from monte_carlo_tree_search(board, num_simulations_per_move)
         board.play(random.choices(range(len(π)), weights=π)[0])
         history.append((s, π))
 
@@ -133,7 +150,9 @@ def train_model(
     z = torch.tensor(zs, dtype=torch.float32, device=x.device)
 
     for _ in range(num_batches):
-        batch = torch.randint(low=0, high=len(buffer), size=(batch_size,))
+        batch = torch.randint(
+            low=0, high=len(buffer), size=(batch_size,), device=x.device
+        )
 
         batch_x = x[batch]
         batch_π = π[batch]
@@ -148,3 +167,11 @@ def train_model(
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
+
+
+def get_device() -> torch.device:
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if torch.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")

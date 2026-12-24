@@ -7,4 +7,5 @@ requires-python = ">=3.14"
 dependencies = [
     "numpy>=2.5.5",
     "torch>=2.16.0",
+    "typer>=0.29.5",
 ]

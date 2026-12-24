@@ -5,12 +5,12 @@ from connect4 import COLS, Connect4, Connect4Result
 
 
 def monte_carlo_tree_search(
-    board: Connect4, n: int = 100
+    board: Connect4, num_simulations: int
 ) -> Generator[Connect4, tuple[list[float], float], list[float]]:
     """Returns a probability distribution (π) over moves."""
     root = Node(1.0, board=board)
 
-    for _ in range(n):
+    for _ in range(num_simulations):
         node = _select(root)
 
         result = node.board.result

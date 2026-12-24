@@ -15,7 +15,7 @@ ENCODER_BIT_INDEX = np.array(
 
 
 class Net(nn.Module):
-    def __init__(self, hidden_dim: int = 32):
+    def __init__(self, hidden_dim: int):
         super().__init__()
 
         self.trunk = nn.Sequential(
@@ -35,6 +35,10 @@ class Net(nn.Module):
             nn.Tanh(),
         )
 
+    @property
+    def device(self):
+        return next(self.parameters()).device
+
     def encode(self, boards: list[Connect4]) -> Tensor:
         """
         Encode a list of Connect 4 boards as a
@@ -50,7 +54,7 @@ class Net(nn.Module):
             dtype=np.uint64,
         )
         x = (bitboards[:, :, None, None] >> ENCODER_BIT_INDEX) & 1
-        return torch.from_numpy(x.astype(np.float32))
+        return torch.from_numpy(x.astype(np.float32)).to(self.device)
 
     def forward(self, x: Tensor) -> tuple[Tensor, Tensor]:
         x = self.trunk(x)
