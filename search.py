@@ -88,7 +88,7 @@ def _select(node: Node, c: float = math.sqrt(2)) -> Node:
     if not node.children:
         return node
 
-    sqrt_term = math.sqrt(sum(child.n for child in node.children.values()))
+    sqrt_term = math.sqrt(node.n)
 
     best_child = None
     best_score = -math.inf
