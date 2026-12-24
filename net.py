@@ -15,7 +15,7 @@ ENCODER_BIT_INDEX = np.array(
 
 
 class Net(nn.Module):
-    def __init__(self, hidden_dim: int = 16):
+    def __init__(self, hidden_dim: int = 32):
         super().__init__()
 
         self.trunk = nn.Sequential(

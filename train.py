@@ -16,7 +16,7 @@ def train(
     num_rounds: int,
     num_games_per_round: int = 100,
     buffer_size: int = 42 * 100 * 10,
-    num_batches_per_round: int = 64,
+    num_batches_per_round: int = 128,
     batch_size: int = 64,
     lr: float = 1e-3,
     weight_decay: float = 1e-4,
