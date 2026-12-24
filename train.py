@@ -1,6 +1,8 @@
+import os
 import random
 from collections import deque
 from collections.abc import Generator
+from pathlib import Path
 
 import torch
 import torch.nn.functional as F
@@ -14,6 +16,7 @@ from search import monte_carlo_tree_search
 
 def train(
     num_rounds: int,
+    model_path: Path,
     *,
     num_games_per_round: int = 100,
     num_simulations_per_move: int = 100,
@@ -25,10 +28,12 @@ def train(
     weight_decay: float = 1e-4,
     device: str = "auto",
     seed: int = 42,
-) -> Net:
-    """Core training loop. Returns a trained policy-value network."""
+):
+    """Core training loop. Trains a policy-value network."""
     random.seed(seed)
     torch.manual_seed(seed)
+
+    model_path.parent.mkdir(parents=True, exist_ok=True)
 
     device: torch.device = get_device() if device == "auto" else torch.device(device)
 
@@ -43,6 +48,7 @@ def train(
 
     buffer = deque(maxlen=buffer_size)
 
+    best_evaluation = float("-inf")
     for round in range(1, num_rounds + 1):
         for history in generate_self_play_games(
             model, num_games_per_round, num_simulations_per_move
@@ -54,7 +60,18 @@ def train(
         evaluation = evaluate(model)
         print(f"Round {round}: {evaluation:.4f}")
 
-    return model
+        if evaluation > best_evaluation:
+            best_evaluation = evaluation
+            save_atomic(
+                {
+                    "round": round,
+                    "evaluation": evaluation,
+                    "model_kwargs": {"hidden_dim": hidden_dim},
+                    "model_state_dict": model.state_dict(),
+                },
+                model_path,
+            )
+            print(f"New best model saved: {evaluation:.4f}")
 
 
 @torch.no_grad()
@@ -175,3 +192,9 @@ def get_device() -> torch.device:
     if torch.mps.is_available():
         return torch.device("mps")
     return torch.device("cpu")
+
+
+def save_atomic(data, path: Path):
+    tmp_path = path.with_name(path.name + ".tmp")
+    torch.save(data, tmp_path)
+    os.replace(tmp_path, path)
