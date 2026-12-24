@@ -7,6 +7,7 @@ import torch.nn.functional as F
 from torch.optim import AdamW, Optimizer
 
 from connect4 import COLS, Connect4
+from evaluate import evaluate
 from net import Net
 from search import monte_carlo_tree_search
 
@@ -29,11 +30,14 @@ def train(
     )
     buffer = deque(maxlen=buffer_size)
 
-    for _ in range(1, num_rounds + 1):
+    for round in range(1, num_rounds + 1):
         for history in generate_self_play_games(model, num_games_per_round):
             buffer.extend(history)
 
         train_model(model, optimizer, buffer, num_batches_per_round, batch_size)
+
+        evaluation = evaluate(model)
+        print(f"Round {round}: {evaluation:.4f}")
 
     return model
 
