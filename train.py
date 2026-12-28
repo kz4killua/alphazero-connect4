@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Generator
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.optim import AdamW, Optimizer
@@ -26,11 +27,14 @@ def train(
     batch_size: int = 64,
     learning_rate: float = 1e-3,
     weight_decay: float = 1e-4,
+    dirichlet_alpha: float = 0.3,
+    dirichlet_epsilon: float = 0.25,
     device: str = "auto",
     seed: int = 42,
 ):
     """Core training loop. Trains a policy-value network."""
     random.seed(seed)
+    np.random.seed(seed)
     torch.manual_seed(seed)
 
     model_path.parent.mkdir(parents=True, exist_ok=True)
@@ -51,7 +55,11 @@ def train(
     best_evaluation = float("-inf")
     for round in range(1, num_rounds + 1):
         for history in generate_self_play_games(
-            model, num_games_per_round, num_simulations_per_move
+            model,
+            num_games_per_round,
+            num_simulations_per_move,
+            dirichlet_alpha,
+            dirichlet_epsilon,
         ):
             buffer.extend(history)
 
@@ -76,14 +84,20 @@ def train(
 
 @torch.no_grad()
 def generate_self_play_games(
-    model: Net, num_games_per_round: int, num_simulations_per_move
+    model: Net,
+    num_games_per_round: int,
+    num_simulations_per_move,
+    dirichlet_alpha: float,
+    dirichlet_epsilon: float,
 ) -> list[list[tuple]]:
     """Returns a list of all (s, π, z) from self-play games."""
     model.eval()
 
     pending = {}
     for id in range(num_games_per_round):
-        g = generate_self_play_game(num_simulations_per_move)
+        g = generate_self_play_game(
+            num_simulations_per_move, dirichlet_alpha, dirichlet_epsilon
+        )
         b = next(g)
         pending[id] = (g, b)
 
@@ -124,7 +138,7 @@ def generate_self_play_games(
 
 
 def generate_self_play_game(
-    num_simulations_per_move: int,
+    num_simulations_per_move: int, dirichlet_alpha: float, dirichlet_epsilon: float
 ) -> Generator[Connect4, tuple[list[float], float], list[tuple]]:
     """Returns a list of all (s, π, z) from a single self-play game."""
     board = Connect4()
@@ -132,7 +146,9 @@ def generate_self_play_game(
     history = []
     while board.result is None:
         s = board.copy()
-        π = yield from monte_carlo_tree_search(board, num_simulations_per_move)
+        π = yield from monte_carlo_tree_search(
+            board, num_simulations_per_move, dirichlet_alpha, dirichlet_epsilon
+        )
         board.play(random.choices(range(len(π)), weights=π)[0])
         history.append((s, π))
 

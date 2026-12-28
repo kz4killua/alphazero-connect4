@@ -1,11 +1,16 @@
 import math
 from collections.abc import Generator
 
+from numpy.random import dirichlet
+
 from connect4 import COLS, Connect4, Connect4Result
 
 
 def monte_carlo_tree_search(
-    board: Connect4, num_simulations: int
+    board: Connect4,
+    num_simulations: int,
+    dirichlet_alpha: float,
+    dirichlet_epsilon: float,
 ) -> Generator[Connect4, tuple[list[float], float], list[float]]:
     """Returns a probability distribution (π) over moves."""
     root = Node(1.0, board=board)
@@ -21,7 +26,7 @@ def monte_carlo_tree_search(
                 v = 1.0 if node.board.winner == node.board.turn else -1.0
         else:
             p, v = yield node.board
-            _expand(node, p)
+            _expand(node, p, dirichlet_alpha, dirichlet_epsilon)
 
         _backpropagate(node, v)
 
@@ -109,10 +114,23 @@ def _select(node: Node, c: float = math.sqrt(2)) -> Node:
     return _select(best_child, c)
 
 
-def _expand(node: Node, p: list[float]) -> None:
+def _expand(
+    node: Node, p: list[float], dirichlet_alpha: float, dirichlet_epsilon
+) -> None:
     """Add child nodes to the given node."""
-    for col in node.board.get_legal_moves():
-        node.children[col] = Node(p[col], parent=node, a=col)
+    legal_moves = list(node.board.get_legal_moves())
+    priors = [p[col] for col in legal_moves]
+
+    # Add Dirichlet noise to prior probabilities at the root node
+    if node.parent is None and dirichlet_epsilon > 0:
+        dirichlet_noise = dirichlet([dirichlet_alpha] * len(legal_moves))
+        priors = [
+            (1 - dirichlet_epsilon) * prior + dirichlet_epsilon * noise
+            for prior, noise in zip(priors, dirichlet_noise)
+        ]
+
+    for col, prior in zip(legal_moves, priors):
+        node.children[col] = Node(prior, parent=node, a=col)
 
 
 def _backpropagate(node: Node, v: float) -> None:
