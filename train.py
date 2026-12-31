@@ -191,6 +191,12 @@ def train_model(
         batch_π = π[batch]
         batch_z = z[batch]
 
+        # Connect 4 is horizontally symmetric, so we randomly flip training examples
+        flip_mask = torch.rand(batch_x.shape[0], device=batch_x.device) < 0.5
+        batch_x[flip_mask] = batch_x[flip_mask].flip(dims=(-1,))
+        batch_π[flip_mask] = batch_π[flip_mask].flip(dims=(-1,))
+
+        # Run the forward and backward passes
         batch_p, batch_v = model(batch_x)
 
         loss = F.cross_entropy(batch_p, batch_π) + F.mse_loss(
