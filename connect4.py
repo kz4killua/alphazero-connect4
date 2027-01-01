@@ -16,6 +16,25 @@ class Connect4:
         self.bb_1 = bb_1
         self.result: None | Connect4Result = self._result()
 
+    def __str__(self):
+        lines = []
+
+        for row in reversed(range(ROWS)):
+            cells = []
+            for col in range(COLS):
+                bit = 1 << (col * (ROWS + 1) + row)
+                if self.bb_0 & bit:
+                    cells.append("X")
+                elif self.bb_1 & bit:
+                    cells.append("O")
+                else:
+                    cells.append(".")
+
+            lines.append(" ".join(cells))
+
+        lines.append(" ".join(str(col + 1) for col in range(COLS)))
+        return "\n".join(lines)
+
     def play(self, col: int):
         if not (0 <= col < COLS):
             raise ValueError(f"Column {col} is not valid.")
