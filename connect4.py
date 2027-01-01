@@ -3,6 +3,8 @@ from enum import IntEnum
 ROWS = 6
 COLS = 7
 
+SYMBOLS = ("X", "O")
+
 
 class Connect4Result(IntEnum):
     DRAW = 0
@@ -24,9 +26,9 @@ class Connect4:
             for col in range(COLS):
                 bit = 1 << (col * (ROWS + 1) + row)
                 if self.bb_0 & bit:
-                    cells.append("X")
+                    cells.append(SYMBOLS[0])
                 elif self.bb_1 & bit:
-                    cells.append("O")
+                    cells.append(SYMBOLS[1])
                 else:
                     cells.append(".")
 

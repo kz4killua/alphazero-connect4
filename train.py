@@ -4,7 +4,6 @@ from collections import deque
 from collections.abc import Generator
 from pathlib import Path
 
-import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.optim import AdamW, Optimizer
@@ -13,6 +12,7 @@ from connect4 import COLS, Connect4
 from evaluate import evaluate
 from net import Net
 from search import monte_carlo_tree_search
+from utils import get_device, set_seed
 
 
 def train(
@@ -33,9 +33,7 @@ def train(
     seed: int = 42,
 ):
     """Core training loop. Trains a policy-value network."""
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
+    set_seed(seed)
 
     model_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -206,14 +204,6 @@ def train_model(
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
-
-
-def get_device() -> torch.device:
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if torch.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
 
 
 def save_atomic(data, path: Path):
