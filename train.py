@@ -140,6 +140,12 @@ def generate_self_play_game(
     """Returns a list of all (s, π, z) from a single self-play game."""
     board = Connect4()
 
+    # Seed the game with a random, non-terminal opening sequence
+    random_move_count = random.randint(0, 6)
+    for _ in range(random_move_count):
+        board.make_move(random.choice(board.get_legal_moves()))
+
+    # Simulate the game until it ends
     history = []
     while board.result is None:
         s = board.copy()
