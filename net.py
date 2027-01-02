@@ -15,6 +15,8 @@ ENCODER_BIT_INDEX = np.array(
 
 
 class Net(nn.Module):
+    """A policy-value network."""
+
     def __init__(self, hidden_dim: int):
         super().__init__()
 
@@ -36,7 +38,7 @@ class Net(nn.Module):
         )
 
     @property
-    def device(self):
+    def device(self) -> torch.device:
         return next(self.parameters()).device
 
     def encode(self, boards: list[Connect4]) -> Tensor:

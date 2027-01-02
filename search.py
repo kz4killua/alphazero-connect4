@@ -12,7 +12,13 @@ def monte_carlo_tree_search(
     dirichlet_alpha: float,
     dirichlet_epsilon: float,
 ) -> Generator[Connect4, tuple[list[float], float], list[float]]:
-    """Returns a probability distribution (π) over moves."""
+    """Yield leaf boards for policy-value evaluation and return a probability distribution (π) over moves."""
+    if num_simulations < 2:
+        raise ValueError("Monte Carlo Tree Search needs at least 2 simulations.")
+
+    if board.result is not None:
+        raise ValueError("Monte Carlo Tree Search cannot be run on a terminal board.")
+
     root = Node(1.0, board=board)
 
     for _ in range(num_simulations):
@@ -25,6 +31,7 @@ def monte_carlo_tree_search(
             else:
                 v = 1.0 if node.board.winner == node.board.turn else -1.0
         else:
+            # Yield the leaf board and wait for its policy priors (p) and value (v)
             p, v = yield node.board
             _expand(node, p, dirichlet_alpha, dirichlet_epsilon)
 
@@ -83,7 +90,7 @@ class Node:
         assert (self.parent is not None) and (self.a is not None)
 
         self._board = self.parent.board.copy()
-        self._board.play(self.a)
+        self._board.make_move(self.a)
 
         return self._board
 
@@ -118,7 +125,7 @@ def _expand(
     node: Node, p: list[float], dirichlet_alpha: float, dirichlet_epsilon
 ) -> None:
     """Add child nodes to the given node."""
-    legal_moves = list(node.board.get_legal_moves())
+    legal_moves = node.board.get_legal_moves()
     priors = [p[col] for col in legal_moves]
 
     # Add Dirichlet noise to prior probabilities at the root node

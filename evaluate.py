@@ -7,7 +7,8 @@ from net import Net
 
 
 @torch.no_grad()
-def evaluate(model: Net):
+def evaluate(model: Net) -> float:
+    """Return the average policy probability assigned to optimal moves."""
     model.eval()
 
     dataset = load_benchmark()
@@ -36,17 +37,18 @@ def evaluate(model: Net):
     p, _ = model(x)
 
     # Mask illegal moves before softmax
-    legal = torch.tensor(
+    legal_mask = torch.tensor(
         [[score is not None for score in scores] for _, scores in filtered_dataset],
         dtype=torch.bool,
         device=p.device,
     )
-    p = torch.softmax(p.masked_fill(~legal, -torch.inf), dim=1)
+    p = torch.softmax(p.masked_fill(~legal_mask, -torch.inf), dim=1)
 
     # Score the probabilities assigned to the optimal moves
-    optimal = torch.tensor(optimal, dtype=torch.float32, device=p.device)
+    optimal_mask = torch.tensor(optimal, dtype=torch.float32, device=p.device)
+    score = (p * optimal_mask).sum(dim=1).mean().item()
 
-    return (p * optimal).sum(dim=1).mean().item()
+    return score
 
 
 def _same_sign(a: float, b: float) -> bool:
@@ -65,7 +67,7 @@ def load_benchmark(
 
             board = Connect4()
             for move in position:
-                board.play(int(move) - 1)
+                board.make_move(int(move) - 1)
 
             scores = [None if v == "X" else int(v) for v in values]
             dataset.append((board, scores))

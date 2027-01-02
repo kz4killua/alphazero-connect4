@@ -13,12 +13,14 @@ class Connect4Result(IntEnum):
 
 
 class Connect4:
+    """Connect 4 game mechanics, implemented with bitboards."""
+
     def __init__(self, bb_0: int = 0, bb_1: int = 0):
         self.bb_0 = bb_0
         self.bb_1 = bb_1
-        self.result: None | Connect4Result = self._result()
+        self.result: None | Connect4Result = self._check_result()
 
-    def __str__(self):
+    def __str__(self) -> str:
         lines = []
 
         for row in reversed(range(ROWS)):
@@ -37,7 +39,8 @@ class Connect4:
         lines.append(" ".join(str(col + 1) for col in range(COLS)))
         return "\n".join(lines)
 
-    def play(self, col: int):
+    def make_move(self, col: int):
+        """Play a piece in a zero-indexed column and update the game."""
         if not (0 <= col < COLS):
             raise ValueError(f"Column {col} is not valid.")
 
@@ -56,9 +59,9 @@ class Connect4:
         else:
             self.bb_1 |= move
 
-        self.result = self._result()
+        self.result = self._check_result()
 
-    def get_legal_moves(self):
+    def get_legal_moves(self) -> list[int]:
         """Return all column indices that represent legal moves."""
         if self.result is not None:
             return []
@@ -72,10 +75,10 @@ class Connect4:
 
     @property
     def turn(self):
-        return self.moves % 2
+        return self.move_count % 2
 
     @property
-    def moves(self):
+    def move_count(self):
         return (self.bb_0 | self.bb_1).bit_count()
 
     @property
@@ -89,9 +92,9 @@ class Connect4:
     def copy(self) -> Connect4:
         return Connect4(self.bb_0, self.bb_1)
 
-    def _result(self):
-        """Check for wins/draws following a legal move."""
-        if self.moves == 0:
+    def _check_result(self) -> Connect4Result | None:
+        """Check for wins/draws."""
+        if self.move_count == 0:
             return None
 
         previous_turn = 1 - self.turn
@@ -109,7 +112,7 @@ class Connect4:
                 else:
                     return Connect4Result.P1_WIN
 
-        if self.moves == (ROWS * COLS):
+        if self.move_count == (ROWS * COLS):
             return Connect4Result.DRAW
 
         return None

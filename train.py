@@ -32,7 +32,7 @@ def train(
     device: str = "auto",
     seed: int = 42,
 ):
-    """Core training loop. Trains a policy-value network."""
+    """Trains a policy-value network and saves its best checkpoint to `model_path`."""
     set_seed(seed)
 
     model_path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,7 +84,7 @@ def train(
 def generate_self_play_games(
     model: Net,
     num_games_per_round: int,
-    num_simulations_per_move,
+    num_simulations_per_move: int,
     dirichlet_alpha: float,
     dirichlet_epsilon: float,
 ) -> list[list[tuple]]:
@@ -92,45 +92,44 @@ def generate_self_play_games(
     model.eval()
 
     pending = {}
-    for id in range(num_games_per_round):
+    for game_id in range(num_games_per_round):
+        # Set up and initialize the board generators for each game's tree search
         g = generate_self_play_game(
             num_simulations_per_move, dirichlet_alpha, dirichlet_epsilon
         )
         b = next(g)
-        pending[id] = (g, b)
+
+        pending[game_id] = (g, b)
 
     results = {}
     while pending:
+        # Compute policy (p) and value (v) for all pending boards in a single pass
         boards = [b for (_, b) in pending.values()]
 
-        ps, vs = model(model.encode(boards))
+        p, v = model(model.encode(boards))
 
-        legal_moves_mask = [[False] * COLS for _ in boards]
+        legal_mask = [[False] * COLS for _ in boards]
         for i, b in enumerate(boards):
             for c in b.get_legal_moves():
-                legal_moves_mask[i][c] = True
+                legal_mask[i][c] = True
 
-        legal_moves_mask = torch.tensor(
-            legal_moves_mask, dtype=torch.bool, device=ps.device
-        )
+        legal_mask = torch.tensor(legal_mask, dtype=torch.bool, device=p.device)
 
-        ps = torch.softmax(
-            ps.masked_fill(~legal_moves_mask, -torch.inf), dim=1
-        ).tolist()
-        vs = vs.flatten().tolist()
+        p = torch.softmax(p.masked_fill(~legal_mask, -torch.inf), dim=1).tolist()
+        v = v.flatten().tolist()
 
-        for i, id in enumerate(list(pending.keys())):
-            g, _ = pending[id]
+        # Send the results for each board to its generator
+        for i, game_id in enumerate(list(pending.keys())):
+            g, _ = pending[game_id]
 
-            p = ps[i]
-            v = vs[i]
+            p_i = p[i]
+            v_i = v[i]
 
-            # Send results to the generator
             try:
-                pending[id] = (g, g.send((p, v)))
+                pending[game_id] = (g, g.send((p_i, v_i)))
             except StopIteration as e:
-                results[id] = e.value
-                del pending[id]
+                results[game_id] = e.value
+                del pending[game_id]
 
     return list(results.values())
 
@@ -147,7 +146,7 @@ def generate_self_play_game(
         π = yield from monte_carlo_tree_search(
             board, num_simulations_per_move, dirichlet_alpha, dirichlet_epsilon
         )
-        board.play(random.choices(range(len(π)), weights=π)[0])
+        board.make_move(random.choices(range(len(π)), weights=π)[0])
         history.append((s, π))
 
     # Propagate the result over all explored states
@@ -167,16 +166,16 @@ def train_model(
 ):
     model.train()
 
-    bs = []
+    ss = []
     πs = []
     zs = []
 
-    for b, π, z in buffer:
-        bs.append(b)
+    for s, π, z in buffer:
+        ss.append(s)
         πs.append(π)
         zs.append(z)
 
-    x = model.encode(bs)
+    x = model.encode(ss)
     π = torch.tensor(πs, dtype=torch.float32, device=x.device)
     z = torch.tensor(zs, dtype=torch.float32, device=x.device)
 

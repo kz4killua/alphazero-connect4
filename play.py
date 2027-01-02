@@ -20,16 +20,15 @@ def play(
     set_seed(seed)
 
     device: torch.device = get_device() if device == "auto" else torch.device(device)
-    data = torch.load(model_path, map_location=device, weights_only=True)
 
+    data = torch.load(model_path, map_location=device, weights_only=True)
     model = Net(**data["model_kwargs"])
     model.load_state_dict(data["model_state_dict"])
     model = model.to(device)
     model.eval()
 
-    player = 1 if second else 0
-
     board = Connect4()
+    player = 1 if second else 0
 
     print(f"Enter a column number (1–{COLS}).", end="\n\n")
     while board.result is None:
@@ -42,7 +41,7 @@ def play(
             move = get_model_move(board, model, num_simulations_per_move)
             print(f"AI move ({SYMBOLS[board.turn]}): {move + 1}", end="\n\n")
 
-        board.play(move)
+        board.make_move(move)
 
     print(board, end="\n\n")
 
@@ -58,7 +57,7 @@ def get_player_move(board: Connect4) -> int:
     legal_moves = {str(col + 1): col for col in board.get_legal_moves()}
 
     while True:
-        choice = input(f"Your move ({SYMBOLS[board.turn]}): ").strip().lower()
+        choice = input(f"Your move ({SYMBOLS[board.turn]}): ").strip()
         if choice in legal_moves:
             return legal_moves[choice]
 
@@ -74,6 +73,7 @@ def get_model_move(board: Connect4, model: Net, num_simulations: int) -> int:
         while True:
             p, v = model(model.encode([b]))
 
+            # Filter out illegal moves before applying softmax
             legal_mask = torch.zeros(COLS, dtype=torch.bool, device=p.device)
             legal_mask[b.get_legal_moves()] = True
             p = torch.softmax(p[0].masked_fill(~legal_mask, -torch.inf), dim=0)
