@@ -21,7 +21,7 @@ def train(
     *,
     num_games_per_round: int = 100,
     num_simulations_per_move: int = 100,
-    hidden_dim: int = 32,
+    hidden_dim: int = 64,
     buffer_size: int = 42 * 100 * 10,
     num_batches_per_round: int = 128,
     batch_size: int = 64,
